@@ -335,6 +335,58 @@ body {
   color: var(--color-muted);
 }
 
+/* --- find my car screen: week 9 (compass) --- */
+.compass {
+  display: flex;
+  justify-content: center;
+  font-size: 1rem; /* the old emoji size isn't needed any more */
+}
+
+.compass[hidden] {
+  display: none; /* display: flex above would beat the hidden attribute */
+}
+
+.compass-arrow {
+  width: 140px;
+  height: 140px;
+  /* smooth turning. the compass sends many small changes per second */
+  transition: transform 0.3s ease-out, opacity 0.3s;
+}
+
+.compass-ring {
+  fill: var(--color-bg);
+  stroke: var(--color-primary);
+  stroke-width: 3;
+}
+
+.compass-needle {
+  fill: var(--color-primary);
+}
+
+/* waiting for GPS or compass: faded so you don't trust it yet */
+.compass.waiting .compass-arrow {
+  opacity: 0.3;
+}
+
+/* right next to the car the direction is just GPS noise */
+.compass.near .compass-needle {
+  fill: #43a047; /* green = you're there */
+}
+
+.compass.near .compass-arrow {
+  opacity: 0.5; /* and faded, because it doesn't point anywhere useful */
+}
+
+.compass-status {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  color: var(--color-muted);
+}
+
+.compass-status:empty {
+  display: none; /* no empty gap when there's nothing to say */
+}
+
 /* --- history screen: week 7 --- */
 .history-head {
   display: flex;
@@ -569,8 +621,13 @@ body {
    or you'd need to scroll to see the button */
 @media (orientation: landscape) and (max-height: 500px) {
   .compass {
-    font-size: 3.5rem;
     margin: 8px 0;
+  }
+
+  /* week 9: smaller arrow so the button still fits without scrolling */
+  .compass-arrow {
+    width: 90px;
+    height: 90px;
   }
 }
 

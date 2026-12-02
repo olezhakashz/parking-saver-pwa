@@ -4,7 +4,7 @@ Have you ever walked out of a shopping mall and had no idea where you left your 
 
 You tap one button and the app saves your location together with a photo of the spot. Later, an arrow on the screen points you back to your car, like a compass. You can also set how long you paid for parking, and the app will remind you before the time runs out so you don't get a ticket.
 
-**Try it here:** https://olezhakashz.github.io/parking-saver-pwa/ (will work later when GitHub Pages launched)
+**Try it here:** https://olezhakashz.github.io/parking-saver-pwa/ (works once GitHub Pages is on)
 
 ---
 
@@ -13,7 +13,8 @@ You tap one button and the app saves your location together with a photo of the 
 - Save your parking spot with one tap (GPS location and time)
 - Take a photo of the spot, which is really useful in big garages ("Level -2, pillar B14")
 - Add a short note
-- Set a parking timer and get a notification 10 minutes before it ends
+- Set a parking timer with a countdown on the screen and get a notification 10 minutes before it ends
+- Add the reminder to your phone's calendar with one tap, so it works even when the app is closed
 - Follow a compass arrow back to your car and see how many meters are left
 - See you and your car on a map
 - Look through the history of places where you parked before
@@ -41,10 +42,12 @@ When you save a spot I call `navigator.geolocation.getCurrentPosition()` to get 
 GPS is often bad inside parking garages, so a photo really helps. I open the back camera with `getUserMedia({ video: { facingMode: 'environment' } })`, show it in a `<video>` element, and when you press the button I copy the current frame onto a `<canvas>` and save it as a small JPEG. If the camera doesn't work for some reason, the app falls back to a normal file picker that can also open the camera. The code is in `js/camera.js`.
 
 **Compass (Device Orientation API).**
-The phone tells me which way it is facing (the heading). I already know the direction from you to the car (the bearing), so the arrow just rotates by `bearing - heading`. I apply that angle with a CSS `rotate()`. iPhones are a bit special here, because they ask for permission first, so there is an "Enable compass" button for them. See `js/compass.js`.
+The phone tells me which way it is facing (the heading). I already know the direction from you to the car (the bearing), so the arrow just rotates by `bearing - heading`. I apply that angle with a CSS `rotate()`. Getting the heading works differently on each platform. On Android I listen to the `deviceorientationabsolute` event and use its `alpha` value. On iPhone I use `webkitCompassHeading` from the normal `deviceorientation` event, and because iPhones ask for permission first, there is an "Enable compass" button that calls `DeviceOrientationEvent.requestPermission()`. When you turn the phone sideways, the sensor still measures from the top of the phone, so I add the screen angle (`screen.orientation.angle`) to the heading, otherwise the arrow would be 90° off in landscape. If the device has no compass at all (most laptops), the arrow is hidden and the app shows a message instead, so you can still use the distance and the map. See `js/compass.js`.
 
 **Notifications.**
-When you set a parking time, the app asks if it can send notifications. Ten minutes before the time ends, the Service Worker shows a reminder. If you tap it, the Find My Car screen opens. The code is in `js/notify.js` and `sw.js`.
+When you set a parking time, the app asks if it can send notifications. Ten minutes before the time ends, the Service Worker shows a reminder. If you tap it, the Find My Car screen opens. A web app can't schedule a notification by itself, so the app keeps a timer running and this works while the app is open or in the background. If the app is completely closed, a normal notification would have to come as a push from a server, which this project doesn't have.
+
+So I added a simple trick: an **"Add to calendar"** button. The app writes a small calendar file (`.ics`, which is just plain text) with the parking end time and a 10-minute alarm, turns it into a `Blob` and lets the phone open it in its own calendar app. The calendar then reminds you even when Parking Saver is closed and there is no internet. While the app is open, you also see a countdown and the phone vibrates when the time is almost up. The code is in `js/notify.js`, `js/calendar.js` and `sw.js`.
 
 As a small extra, the phone also vibrates when a spot is saved (`navigator.vibrate`).
 
@@ -54,9 +57,9 @@ I wanted the app to work in places like underground garages, where there is usua
 
 - The **Service Worker** saves all the app files the first time you open it, so the app opens even without internet.
 - Your spots, photos and notes are saved in **IndexedDB**, which is a small database inside the browser, so they never need the internet.
-- When you lose connection, a yellow bar shows up at the top: _"You're offline. Saving spots, the compass and your history still work. The map will update when you're back online."_
+- When you lose connection, a yellow bar shows up at the top: *"You're offline. Saving spots, the compass and your history still work. The map will update when you're back online."*
 
-GPS, the camera and the compass don't need internet anyway, so almost everything works offline. The only thing that needs a connection is loading new parts of the map. Parts you have already seen are cached, so they still show up.
+GPS, the camera and the compass don't need internet anyway, so almost everything works offline. The only thing that needs a connection is loading new parts of the map. Parts you have already seen are cached, so they still show up. If a part of the map is missing, the app shows the car's coordinates and the compass arrow instead, which is enough to walk back to the car.
 
 ## Caching strategy (and why)
 
@@ -66,7 +69,7 @@ I didn't use one strategy for everything, because different files change in diff
 The app needs these to even start, and they only change when I release a new version. Taking them straight from the cache makes the app open instantly, even offline. When I update the app, I change `CACHE_VERSION` in `sw.js`, and the old cache is deleted.
 
 **Map tiles: stale-while-revalidate.**
-Map pictures almost never change. So I show the cached tile right away and quietly download a fresh one in the background for next time. I also keep at most 200 tiles so the cache doesn't eat the phone's storage.
+Map pictures almost never change. So I show the cached tile right away and quietly download a fresh one in the background for next time. I also keep at most 200 tiles so the cache doesn't eat the phone's storage. I only cache tiles you have actually looked at and never download map areas in advance, because the OpenStreetMap tile policy doesn't allow bulk downloading.
 
 **Leaflet library (from the CDN): cache first.**
 The link has a fixed version number in it (1.9.4), so the file will never change. There is no reason to download it again.
@@ -86,6 +89,8 @@ This is your personal data, not files from the internet. IndexedDB is better for
 - Geolocation, Camera, Device Orientation, Notifications and Vibration APIs
 - Leaflet and OpenStreetMap for the map
 - GitHub Pages for hosting (it gives HTTPS for free)
+
+The whole PWA part (Service Worker, caching, install button, notifications) is written by hand in plain JavaScript. I didn't use Workbox, PWA generators or plugins.
 
 ## Dependencies
 
@@ -140,7 +145,8 @@ parking-saver-pwa/
 │   ├── geo.js         GPS, distance and direction
 │   ├── camera.js      taking the photo
 │   ├── compass.js     rotating the arrow
-│   ├── notify.js      parking reminder
+│   ├── notify.js      parking reminder (notification, vibration, countdown)
+│   ├── calendar.js    creates the .ics file for the "Add to calendar" button
 │   └── views/
 │       ├── save.js    Save Spot screen
 │       ├── find.js    Find My Car screen
@@ -166,10 +172,10 @@ My goal was 90+ in every Lighthouse category. You can check it yourself in Chrom
 ## Things to know
 
 - **iPhone:** to install the app, open it in Safari and use **Share → Add to Home Screen**. Notifications on iPhone only work after the app is installed like this.
-- **Reminder:** if the phone completely closes the app, the reminder might not show up. Doing that reliably would need a push server, which is outside the scope of this project.
-- **Compass:** it needs a phone with a compass sensor. On a laptop you will just see the distance and the map.
+- **Reminder:** a PWA can't schedule a notification on its own. The in-app reminder works while the app is open or in the background. For a closed app, use the "Add to calendar" button: the phone's calendar will remind you. A real push notification would need a server, which is outside the scope of this project.
+- **Compass:** it needs a phone with a compass sensor. On devices without one, the app shows a message saying the compass isn't available, and you can still use the distance and the map.
 - **Underground garages:** GPS can be inaccurate there, and that's exactly why the app saves a photo and a note too.
 
 ---
 
-Made by Oleh for the course _Development of Progressive Mobile Applications_.
+Made by Oleh for the course *Development of Progressive Mobile Applications*.
